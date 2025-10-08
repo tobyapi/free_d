@@ -2,7 +2,7 @@ use byteorder::{BigEndian, ByteOrder};
 use crate::checksum::*;
 
 #[repr(C)]
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Copy, Clone)]
 pub struct D1 {
     pub camera_id: u8,
     pub pan: f32,

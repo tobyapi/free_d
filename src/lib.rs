@@ -12,6 +12,11 @@ pub mod db;
 pub mod a2;
 pub mod a4;
 
+use std::slice;
+use libc::{c_uchar, size_t};
+use paste::paste;
+
+// Internal Rust-native decoding
 #[derive(Debug, PartialEq)]
 pub enum DecodedMessage {
     D0(d0::D0),
@@ -36,93 +41,119 @@ pub fn decode_packet(packet: &[u8]) -> Result<DecodedMessage, String> {
     let message_type = packet[0];
 
     match message_type {
-        0xD0 => {
-            if let Some(d0_struct) = d0::D0::decode(packet) {
-                Ok(DecodedMessage::D0(d0_struct))
-            } else {
-                Err("Failed to decode D0 packet".to_string())
-            }
-        }
-        0xD1 => {
-            if let Some(d1_struct) = d1::D1::decode(packet) {
-                Ok(DecodedMessage::D1(d1_struct))
-            } else {
-                Err("Failed to decode D1 packet".to_string())
-            }
-        }
-        0xD2 => {
-            if let Some(d2_struct) = d2::D2::decode(packet) {
-                Ok(DecodedMessage::D2(d2_struct))
-            } else {
-                Err("Failed to decode D2 packet".to_string())
-            }
-        }
-        0xD3 => {
-            if let Some(d3_struct) = d3::D3::decode(packet) {
-                Ok(DecodedMessage::D3(d3_struct))
-            } else {
-                Err("Failed to decode D3 packet".to_string())
-            }
-        }
-        0xD4 | 0xD5 => {
-            if let Some(d4_struct) = d4::D4::decode(packet) {
-                Ok(DecodedMessage::D4(d4_struct))
-            } else {
-                Err("Failed to decode D4/D5 packet".to_string())
-            }
-        }
-        0xD6 | 0xD7 => {
-            if let Some(d6_struct) = d6::D6::decode(packet) {
-                Ok(DecodedMessage::D6(d6_struct))
-            } else {
-                Err("Failed to decode D6/D7 packet".to_string())
-            }
-        }
-        0xD8 => {
-            if let Some(d8_struct) = d8::D8::decode(packet) {
-                Ok(DecodedMessage::D8(d8_struct))
-            } else {
-                Err("Failed to decode D8 packet".to_string())
-            }
-        }
-        0xD9 => {
-            if let Some(d9_struct) = d9::D9::decode(packet) {
-                Ok(DecodedMessage::D9(d9_struct))
-            } else {
-                Err("Failed to decode D9 packet".to_string())
-            }
-        }
-        0xDA => {
-            if let Some(da_struct) = da::DA::decode(packet) {
-                Ok(DecodedMessage::DA(da_struct))
-            } else {
-                Err("Failed to decode DA packet".to_string())
-            }
-        }
-        0xDB => {
-            if let Some(db_struct) = db::DB::decode(packet) {
-                Ok(DecodedMessage::DB(db_struct))
-            } else {
-                Err("Failed to decode DB packet".to_string())
-            }
-        }
-        0xA2 => {
-            if let Some(a2_struct) = a2::A2::decode(packet) {
-                Ok(DecodedMessage::A2(a2_struct))
-            } else {
-                Err("Failed to decode A2 packet".to_string())
-            }
-        }
-        0xA4 => {
-            if let Some(a4_struct) = a4::A4::decode(packet) {
-                Ok(DecodedMessage::A4(a4_struct))
-            } else {
-                Err("Failed to decode A4 packet".to_string())
-            }
-        }
+        0xD0 => d0::D0::decode(packet).map(DecodedMessage::D0).ok_or_else(|| "Failed to decode D0".into()),
+        0xD1 => d1::D1::decode(packet).map(DecodedMessage::D1).ok_or_else(|| "Failed to decode D1".into()),
+        0xD2 => d2::D2::decode(packet).map(DecodedMessage::D2).ok_or_else(|| "Failed to decode D2".into()),
+        0xD3 => d3::D3::decode(packet).map(DecodedMessage::D3).ok_or_else(|| "Failed to decode D3".into()),
+        0xD4 | 0xD5 => d4::D4::decode(packet).map(DecodedMessage::D4).ok_or_else(|| "Failed to decode D4/D5".into()),
+        0xD6 | 0xD7 => d6::D6::decode(packet).map(DecodedMessage::D6).ok_or_else(|| "Failed to decode D6/D7".into()),
+        0xD8 => d8::D8::decode(packet).map(DecodedMessage::D8).ok_or_else(|| "Failed to decode D8".into()),
+        0xD9 => d9::D9::decode(packet).map(DecodedMessage::D9).ok_or_else(|| "Failed to decode D9".into()),
+        0xDA => da::DA::decode(packet).map(DecodedMessage::DA).ok_or_else(|| "Failed to decode DA".into()),
+        0xDB => db::DB::decode(packet).map(DecodedMessage::DB).ok_or_else(|| "Failed to decode DB".into()),
+        0xA2 => a2::A2::decode(packet).map(DecodedMessage::A2).ok_or_else(|| "Failed to decode A2".into()),
+        0xA4 => a4::A4::decode(packet).map(DecodedMessage::A4).ok_or_else(|| "Failed to decode A4".into()),
         _ => Err(format!("Unknown message type: 0x{:X}", message_type)),
     }
 }
+
+// FFI Layer for C# / Unity (No Unions)
+
+macro_rules! ffi_fn {
+    ($name:ident, $type:ty) => {
+        paste! {
+            #[unsafe(no_mangle)]
+            pub extern "C" fn [<decode_ $name>](packet_ptr: *const c_uchar, packet_len: size_t) -> *mut $type {
+                if packet_ptr.is_null() {
+                    return std::ptr::null_mut();
+                }
+                let packet = unsafe { slice::from_raw_parts(packet_ptr, packet_len) };
+                if let Some(decoded) = <$type>::decode(packet) {
+                    Box::into_raw(Box::new(decoded))
+                } else {
+                    std::ptr::null_mut()
+                }
+            }
+
+            #[unsafe(no_mangle)]
+            pub extern "C" fn [<free_ $name>](ptr: *mut $type) {
+                if !ptr.is_null() {
+                    unsafe {
+                        let _ = Box::from_raw(ptr);
+                    }
+                }
+            }
+        }
+    };
+}
+
+// Generate FFI functions for each message type
+ffi_fn!(d0, d0::D0);
+ffi_fn!(d1, d1::D1);
+ffi_fn!(d2, d2::D2);
+ffi_fn!(d3, d3::D3);
+ffi_fn!(d4, d4::D4);
+ffi_fn!(d6, d6::D6);
+ffi_fn!(d8, d8::D8);
+ffi_fn!(d9, d9::D9);
+ffi_fn!(da, da::DA);
+ffi_fn!(db, db::DB);
+ffi_fn!(a2, a2::A2);
+ffi_fn!(a4, a4::A4);
+
+
+#[repr(C)]
+pub struct ByteArray {
+    pub ptr: *mut c_uchar,
+    pub len: size_t,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn free_byte_array(ptr: *mut ByteArray) {
+    if !ptr.is_null() {
+        unsafe {
+            let byte_array = Box::from_raw(ptr);
+            // Reconstruct the Vec from the raw parts to deallocate it
+            let _ = Vec::from_raw_parts(byte_array.ptr, byte_array.len, byte_array.len);
+        }
+    }
+}
+
+macro_rules! ffi_encode_fn {
+    ($name:ident, $type:ty) => {
+        paste! {
+            #[unsafe(no_mangle)]
+            pub extern "C" fn [<encode_ $name>](ptr: *const $type) -> *mut ByteArray {
+                if ptr.is_null() {
+                    return std::ptr::null_mut();
+                }
+                let rust_struct = unsafe { &*ptr };
+                let mut vec = rust_struct.encode().into_boxed_slice();
+                let byte_array = Box::new(ByteArray {
+                    ptr: vec.as_mut_ptr(),
+                    len: vec.len(),
+                });
+                std::mem::forget(vec);
+                Box::into_raw(byte_array)
+            }
+        }
+    };
+}
+
+// Generate FFI encode functions for each message type
+ffi_encode_fn!(d0, d0::D0);
+ffi_encode_fn!(d1, d1::D1);
+ffi_encode_fn!(d2, d2::D2);
+ffi_encode_fn!(d3, d3::D3);
+ffi_encode_fn!(d4, d4::D4);
+ffi_encode_fn!(d6, d6::D6);
+ffi_encode_fn!(d8, d8::D8);
+ffi_encode_fn!(d9, d9::D9);
+ffi_encode_fn!(da, da::DA);
+ffi_encode_fn!(db, db::DB);
+ffi_encode_fn!(a2, a2::A2);
+ffi_encode_fn!(a4, a4::A4);
+
 
 #[cfg(test)]
 mod tests {

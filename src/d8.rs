@@ -3,7 +3,7 @@ use byteorder::{BigEndian, ByteOrder};
 use crate::checksum::*;
 
 #[repr(C)]
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq, Copy, Clone)]
 pub struct D8 {
     pub camera_id: u8,
     pub eeprom_address: u16,
