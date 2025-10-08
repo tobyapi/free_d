@@ -1,6 +1,7 @@
 use byteorder::{BigEndian, ByteOrder};
 use crate::checksum::*;
 
+#[repr(C)]
 #[derive(Debug, PartialEq)]
 pub struct D1 {
     pub camera_id: u8,

@@ -14,6 +14,7 @@ fn write_position(pos: f32) -> [u8; 3] {
     bytes
 }
 
+#[repr(C)]
 #[derive(Debug, PartialEq, Clone)]
 pub struct D4 {
     pub camera_id: u8,

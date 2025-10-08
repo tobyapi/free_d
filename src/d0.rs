@@ -1,5 +1,6 @@
 use crate::checksum::*;
 
+#[repr(C)]
 #[derive(Debug, PartialEq, Copy, Clone)]
 pub struct D0 {
     pub camera_id: u8,
